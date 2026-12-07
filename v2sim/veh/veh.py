@@ -46,6 +46,10 @@ class Trip:
             e.attrib["OType"] = self.OType
         if self.DType is not None:
             e.attrib["DType"] = self.DType
+        if self.OTaz:
+            e.attrib["OTaz"] = self.OTaz
+        if self.DTaz:
+            e.attrib["DTaz"] = self.DTaz
         return e
     
     toXML = to_xml  # backward compatibility
@@ -75,6 +79,7 @@ class VehType(enum.IntEnum):
     Truck = 3       # Truck/卡车
     Van = 4         # Van/面包车
     Sanitation = 5  # Sanitation vehicle/环卫车
+    Logistics = 7   # Urban delivery vehicle
     Emergency = 6   # Emergency vehicle/急救车
 
     @staticmethod
@@ -84,6 +89,8 @@ class VehType(enum.IntEnum):
             return VehType.Private
         elif s == "taxi":
             return VehType.Taxi
+        elif s == "logistics":
+            return VehType.Logistics
         elif s == "bus":
             return VehType.Bus
         elif s == "truck":

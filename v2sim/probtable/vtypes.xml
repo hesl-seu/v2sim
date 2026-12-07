@@ -1,2 +1,15 @@
 <?xml version='1.0' encoding='utf-8'?>
-<root><ev vtype="private" cap="100kWh" range="630km" pcf="200kW" pcs="5.98kW" pdv="20kW" weight="1" /><ev vtype="private" cap="55.9kWh" range="370km" pcf="60kW" pcs="7kW" pdv="20kW" weight="1" /><ev vtype="private" cap="84kWh" range="400km" pcf="70kW" pcs="7kW" pdv="20kW" weight="1" /><ev vtype="private" cap="76.8kWh" range="450km" pcf="100kW" pcs="7kW" pdv="20kW" weight="1" /><ev vtype="private" cap="90.3kWh" range="500km" pcf="60kW" pcs="7kW" pdv="20kW" weight="1" /><ev vtype="private" cap="100kWh" range="510km" pcf="100kW" pcs="7kW" pdv="20kW" weight="1" /><gv vtype="private" cap="40L" range="500km" weight="4" /><gv vtype="private" cap="55L" range="750km" weight="4" /></root>
+<root>
+  <ev vtype="private" cap="100kWh" range="630km" pcf="200kW" pcs="5.98kW" pdv="20kW" weight="17" />
+  <ev vtype="private" cap="55.9kWh" range="370km" pcf="60kW" pcs="7kW" pdv="20kW" weight="17" />
+  <ev vtype="private" cap="84kWh" range="400km" pcf="70kW" pcs="7kW" pdv="20kW" weight="17" />
+  <ev vtype="private" cap="76.8kWh" range="450km" pcf="100kW" pcs="7kW" pdv="20kW" weight="17" />
+  <ev vtype="private" cap="90.3kWh" range="500km" pcf="60kW" pcs="7kW" pdv="20kW" weight="17" />
+  <ev vtype="private" cap="100kWh" range="510km" pcf="100kW" pcs="7kW" pdv="20kW" weight="17" />
+  <gv vtype="private" cap="40L" range="500km" weight="68" />
+  <gv vtype="private" cap="55L" range="750km" weight="68" />
+  <ev vtype="taxi" cap="60kWh" range="400km" pcf="100kW" pcs="7kW" pdv="20kW" weight="12" />
+  <ev vtype="logistics" cap="80kWh" range="250km" pcf="100kW" pcs="7kW" pdv="20kW" weight="6" />
+  <gv vtype="taxi" cap="55L" range="750km" weight="16" />
+  <gv vtype="logistics" cap="65L" range="550km" weight="8" />
+</root>

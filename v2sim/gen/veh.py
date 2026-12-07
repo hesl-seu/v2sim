@@ -1,6 +1,13 @@
 from dataclasses import dataclass
 import os
 import random, time
+import json, math
+from itertools import accumulate
+from bisect import bisect_right
+from scipy.spatial import cKDTree
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
+import numpy as np
 import concurrent.futures as cf
 from abc import ABC, abstractmethod
 from itertools import chain
@@ -185,6 +192,12 @@ class VehGenerator(ABC):
         else:
             self.vTypes = VehicleTypePool(self.files.vtypes)
         
+        profile_path = os.path.join(CROOT, "trip_profiles.json")
+        if not os.path.isfile(profile_path):
+            profile_path = os.path.join(os.path.dirname(__file__), "..", "probtable", "trip_profiles.json")
+        with open(profile_path, encoding="utf-8") as fp:
+            self._trip_profiles = json.load(fp)
+
         # Start time of first trip
         self.pdf_start_weekday = PDGamma(6.63, 65.76, 114.54)
         self.pdf_start_weekend = PDGamma(3.45, 84.37, 197.53)
@@ -268,6 +281,162 @@ class VehGenerator(ABC):
         """Generate a full day of trips on a non-first day"""
         raise NotImplementedError()
     
+    def _commercial_scc(self, names, successors):
+        """Find the largest mutually reachable set once, not per trip."""
+        ids = {n: i for i, n in enumerate(names)}
+        rows, cols = [], []
+        for n, i in ids.items():
+            for dest in successors(n):
+                j = ids.get(dest)
+                if j is not None:
+                    rows.append(i)
+                    cols.append(j)
+        graph = csr_matrix((np.ones(len(rows), dtype=np.int8), (rows, cols)),
+                           shape=(len(names), len(names)))
+        if not names:
+            return set()
+        _, labels = connected_components(graph, directed=True, connection='strong')
+        largest = int(np.bincount(labels).argmax())
+        return {n for n, i in ids.items() if labels[i] == largest}
+
+    def _commercial_build_index(self, groups, coords):
+        """Cache weighted pools and spatial indices for each functional area."""
+        self._commercial_coords = coords
+        self._commercial_pools = {}
+        self._commercial_kinds = {}
+        for typ, entries in groups.items():
+            entries = [(loc, float(w)) for loc, w in entries
+                       if loc[0] in coords and math.isfinite(w) and w > 0]
+            if not entries:
+                continue
+            locs, weights = zip(*entries)
+            self._commercial_pools[typ] = (locs, weights, tuple(accumulate(weights)),
+                cKDTree([coords[loc[0]] for loc in locs]))
+            for loc in locs:
+                self._commercial_kinds.setdefault(loc[0], set()).add(typ)
+
+    def _commercial_sample(self, typ, exclude=None, origin=None, bounds=None, factor=1.3, base=None):
+        if not hasattr(self, '_commercial_pools'):
+            self._commercial_prepare()
+        pool = self._commercial_pools.get(typ)
+        if not pool:
+            return None
+        locs, weights, cumulative, tree = pool
+        if origin is not None and bounds is not None and len(locs) > 1:
+            # Probe an annulus with bounded nearest-neighbor queries. Avoid
+            # materializing all nodes inside a potentially huge search radius.
+            x, y = self._commercial_coords[origin[0]]
+            lo, hi = bounds
+            angle = random.uniform(0, math.tau)
+            radius = math.sqrt(random.uniform((lo/factor)**2, (hi/factor)**2))
+            _, indices = tree.query((x + radius*math.cos(angle), y + radius*math.sin(angle)),
+                                    k=min(8, len(locs)))
+            candidates = [int(i) for i in np.atleast_1d(indices) if locs[int(i)][0] not in (exclude, base)]
+            if candidates:
+                inside = [i for i in candidates if lo <= factor*math.hypot(
+                    self._commercial_coords[locs[i][0]][0]-x,
+                    self._commercial_coords[locs[i][0]][1]-y) <= hi]
+                candidates = inside or candidates
+                i = random.choices(candidates, weights=[weights[i] for i in candidates])[0]
+                return self._commercial_materialize(locs[i])
+        for _ in range(8):
+            i = min(len(locs)-1, bisect_right(cumulative, random.random()*cumulative[-1]))
+            if locs[i][0] not in (exclude, base):
+                return self._commercial_materialize(locs[i])
+        return None
+
+    def _commercial_materialize(self, loc):
+        return loc
+
+    def _commercial_distance(self, origin, dest, factor=1.3):
+        a, b = self._commercial_coords[origin[0]], self._commercial_coords[dest[0]]
+        return factor * math.hypot(a[0]-b[0], a[1]-b[1])
+
+    def _commercial_profile(self, v):
+        return self._trip_profiles.get(v.vtype.name.lower())
+
+    def _commercial_day(self, v, day):
+        """Generate a bounded random chain; all times are local to this day."""
+        p = self._commercial_profile(v)
+        def draw(key):
+            return random.randint(*p[key])
+        start, end = draw('start_minutes') * 60, draw('end_minutes') * 60
+        count, target = draw('daily_trips'), draw('daily_km') * 1000
+        speed = p['speed_kmh'] / 3.6
+        factor = float(p.get('road_distance_factor', 1.3))
+        if not math.isfinite(factor) or factor <= 0:
+            raise ValueError('road_distance_factor must be finite and positive')
+        lo, hi = (x * 1000 for x in p['trip_km'])
+        daily_max = p['daily_km'][1] * 1000
+        attempts = int(p.get('destination_attempts', 6))
+        if attempts < 1:
+            raise ValueError('destination_attempts must be positive')
+        # Locations are (node/edge, functional type, TAZ, position).
+        last = v.trips[-1] if v.trips else None
+        base = self._commercial_base(v, p['base_type'], last)
+        origin = (last.D, last.DType or base[1], last.DTaz, last.DPos) if last else base
+        if origin[0] == base[0]:
+            origin = base
+        t, distance, delivered = start, 0.0, 0
+        round_size = draw('deliveries_per_round') if 'deliveries_per_round' in p else count + 1
+        trips = []
+        def duration(m):
+            return max(60, int(math.ceil(m / speed)))
+        def emit(dest, meters, park):
+            nonlocal origin, t, distance
+            trips.append(Trip(f'trip{day}_{len(trips)+1}', t, origin[0], dest[0], None,
+                              origin[1], dest[1], origin[2], dest[2], origin[3], dest[3]))
+            t += duration(meters) + park * 60
+            distance += meters
+            origin = dest
+        while len(trips) < count - 1 and t < end and distance < target:
+            if delivered >= round_size and origin[0] != base[0]:
+                m = self._commercial_distance(origin, base, factor)
+                if not math.isfinite(m) or t + duration(m) > end or distance + m > daily_max:
+                    break
+                emit(base, m, draw('loading_minutes'))
+                delivered = 0
+                round_size = draw('deliveries_per_round')
+                continue
+            # Sample destinations; prefer the requested distance interval. A small
+            # network may not contain any feasible destination in that interval.
+            best = None
+            for _ in range(attempts):
+                typ = random.choices(TAZ_TYPE_LIST, weights=p['weights'])[0]
+                dest = self._commercial_sample(typ, origin[0], origin, (lo, hi), factor, base[0]) if _ < attempts - 1 else self._commercial_sample(typ, origin[0], base=base[0])
+                if dest is None or dest[0] == base[0]:
+                    continue
+                m = self._commercial_distance(origin, dest, factor)
+                back = self._commercial_distance(dest, base, factor) if dest[0] != base[0] else 0
+                if not math.isfinite(m + back) or m <= 0:
+                    continue
+                park = draw('parking_minutes')
+                if t + duration(m) + park * 60 + (duration(back) if back else 0) > end:
+                    continue
+                # The upper daily distance is a hard planning budget; the sampled
+                # target and individual distance bounds are preferences.
+                if distance + m + back > daily_max:
+                    continue
+                penalty = max(lo - m, m - hi, 0)
+                if best is None or penalty < best[0]:
+                    best = (penalty, dest, m, park)
+                if penalty == 0:
+                    break
+            if best is None:
+                break
+            _, dest, m, park = best
+            emit(dest, m, park)
+            delivered += 1
+        if origin[0] != base[0]:
+            m = self._commercial_distance(origin, base, factor)
+            if not math.isfinite(m) or t + duration(m) > end:
+                raise RuntimeError(f'Cannot return commercial vehicle {v.name} to base on day {day}')
+            emit(base, m, 0)
+        if not trips:
+            raise RuntimeError(f'No feasible commercial trips for {v.name} on day {day}; check network and trip_profiles.json')
+        for trip in trips:
+            v.add_trip(trip, day)
+
     def gen_trip_for_veh(self, day_count:int, veh:Vehicle, use_buffer_day: bool = True, clear_existing: bool = False):
         """
         Generate trips for an existing vehicle.
@@ -282,14 +451,20 @@ class VehGenerator(ABC):
         if day_count <= 0: return
         if len(veh.trips) == 0:
             if use_buffer_day:
-                self._genTripsChain1(veh)
+                if self._commercial_profile(veh):
+                    self._commercial_day(veh, 0)
+                else:
+                    self._genTripsChain1(veh)
                 st = 1
             else:
                 st = 0
         else:
             st = veh.trips[-1].depart_time // 86400 + 1
         for j in range(st, st + day_count):
-            self._genTripsChainA(veh, j)
+            if self._commercial_profile(veh):
+                self._commercial_day(veh, j)
+            else:
+                self._genTripsChainA(veh, j)
     
     def gen_veh(self, day_count: int, veh_id: str,
             omega:PDFuncLike = None, krel:PDFuncLike = None, kfc:PDFuncLike = None,
@@ -600,10 +775,67 @@ class UXVehGenerator(VehGenerator):
             raise RuntimeError(Lang.ERROR_NO_TAZ_OR_POLY)
         self._gen_mode = mode
     
+    def _commercial_prepare(self):
+        nodes = self.net.nodes
+        allowed = self._commercial_scc(list(nodes),
+            lambda n: (e.to_node.name for e in nodes[n].outgoing_edges))
+        groups = {typ: [((n, typ, '', None), w) for n, w in zip(nt.names, nt.weights)]
+                  for typ, nt in self.dic_nodetype.items()}
+        self._commercial_build_index(groups, {n: nodes[n].get_coord() for n in allowed})
+
+    def _commercial_base(self, v, typ, last):
+        if not hasattr(self, '_commercial_pools'):
+            self._commercial_prepare()
+        if v._base is None:
+            loc = self._commercial_sample(typ) or self._commercial_sample('Home')
+            if loc is None:
+                raise RuntimeError('No commercial base nodes in largest strongly connected component')
+            v._base = loc[0]
+            return loc
+        kinds = self._commercial_kinds.get(v._base, ())
+        for k in (typ, *TAZ_TYPE_LIST):
+            if k in kinds:
+                return (v._base, k, '', None)
+        raise RuntimeError(f'Unknown or unreachable commercial base node {v._base}')
+
+    def _private_node_pool(self, typ):
+        # Same weighted distribution as the original private generator; build
+        # cumulative weights and exclusion intervals only once per node type.
+        if not hasattr(self, '_private_node_pools'):
+            self._private_node_pools = {}
+        if typ not in self._private_node_pools:
+            nt = self.dic_nodetype[typ]
+            weights = {}
+            for n, w in zip(nt.names, nt.weights):
+                if w > 0:
+                    weights[n] = weights.get(n, 0.0) + w
+            names = tuple(weights)
+            cumulative = tuple(accumulate(weights.values()))
+            intervals = {n: (0.0 if i == 0 else cumulative[i-1], weights[n])
+                         for i, n in enumerate(names)}
+            self._private_node_pools[typ] = (names, cumulative, intervals)
+        return self._private_node_pools[typ]
+
+    def _private_sample_node(self, typ, exclude=None):
+        names, cumulative, intervals = self._private_node_pool(typ)
+        if not cumulative:
+            raise RuntimeError(f'No positive-weight nodes for {typ}')
+        before, removed = intervals.get(exclude, (0.0, 0.0))
+        available = cumulative[-1] - removed
+        if available <= 0:
+            raise RuntimeError(Lang.ERROR_RANDOM_CANNOT_EXCLUDE)
+        r = random.random() * available
+        if removed and r >= before:
+            r += removed
+        # Floating point rounding can hit the right endpoint.
+        i = min(len(names)-1, bisect_right(cumulative, r))
+        if names[i] == exclude:
+            i = i-1 if i > 0 else i+1
+        return names[i]
+
     def _getNextNode(self, from_node:str, next_place_type:str) -> str:
-        nt = self.dic_nodetype[next_place_type]
-        return random_diff2(nt.names, nt.weights, from_node)        
-    
+        return self._private_sample_node(next_place_type, from_node)
+
     def _genFirstTrip1(self, v:Vehicle, trip_id, weekday: bool = True):
         """
         Generate the first trip of the first day
@@ -615,10 +847,9 @@ class UXVehGenerator(VehGenerator):
         from_Type = "Home"
         if v._base is not None:
             from_node = v._base
-            assert from_node in self.dic_nodetype[from_Type].names, f"Vehicle base node {from_node} not in Home node list"
+            assert from_node in self._private_node_pool(from_Type)[2], f"Vehicle base node {from_node} not in positive-weight Home node list"
         else:
-            nt = self.dic_nodetype[from_Type]
-            from_node = random.choices(nt.names, weights=nt.weights, k=1)[0]
+            from_node = self._private_sample_node(from_Type)
             v._base = from_node
         # Get departure time and destination area type
         depart_time_min, to_Type = self._getDest1(from_Type, weekday)  # Minimum departure time is 0
@@ -793,6 +1024,53 @@ class SUMOVehGenerator(VehGenerator):
             raise RuntimeError(Lang.ERROR_NO_TAZ_OR_POLY)
         self._gen_mode = mode
     
+    def _commercial_prepare(self):
+        edges = {e.getID(): e for e in self.net.getEdges() if e.allows('passenger')}
+        def successors(eid):
+            for edge, connections in edges[eid].getOutgoing().items():
+                if any(c.getFromLane().allows('passenger') and c.getToLane().allows('passenger')
+                       for c in connections):
+                    yield edge.getID()
+        allowed = self._commercial_scc(list(edges), successors)
+        coords = {}
+        groups = {}
+        for typ, tazs in self.dic_taztype.items():
+            entries = []
+            for taz in tazs:
+                eligible = [e for e in self.dic_taz[taz] if e in allowed]
+                for eid in eligible:
+                    if eid not in coords:
+                        a = edges[eid].getFromNode().getCoord()
+                        b = edges[eid].getToNode().getCoord()
+                        coords[eid] = ((a[0]+b[0])/2, (a[1]+b[1])/2)
+                    entries.append(((eid, typ, taz, None), 1/len(eligible)))
+            groups[typ] = entries
+        self._commercial_build_index(groups, coords)
+
+    def _commercial_materialize(self, loc):
+        edge, typ, taz, _ = loc
+        return (edge, typ, taz, self._getTAZPos(taz, edge))
+
+    def _commercial_base(self, v, typ, last):
+        if not hasattr(self, '_commercial_pools'):
+            self._commercial_prepare()
+        if v._base is None:
+            loc = self._commercial_sample(typ) or self._commercial_sample('Home')
+            if loc is None:
+                raise RuntimeError('No commercial base edges in largest passenger strongly connected component')
+            v._base = loc[0]
+            return loc
+        edge = v._base
+        if edge not in self._commercial_coords:
+            raise RuntimeError(f'Unknown or unreachable commercial base edge {edge}')
+        if last and last.D == edge:
+            return (edge, last.DType or typ, last.DTaz, last.DPos)
+        taz = self._findTAZbyEdge(edge)
+        if taz is None:
+            raise RuntimeError(f'Unknown commercial base edge {edge}')
+        kind = next((k for k in (typ, *TAZ_TYPE_LIST) if k in self._commercial_kinds.get(edge, ())), typ)
+        return (edge, kind, taz, self._getTAZPos(taz, edge))
+
     def _findTAZbyEdge(self, edge_id:str) -> Optional[str]:
         return self.taz_of_edge.get(edge_id, None)
     

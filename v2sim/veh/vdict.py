@@ -63,6 +63,8 @@ def LoadVehicles(file_path: str, node_mode:bool = True):
                 trip.attrib.pop("id"),
                 int(float(trip.attrib.pop("depart"))),
                 O, D, route,
+                OType=trip.attrib.get("OType", ""), DType=trip.attrib.get("DType", ""),
+                OTaz=trip.attrib.get("OTaz", ""), DTaz=trip.attrib.get("DTaz", ""),
                 OPos=_pop_pos("departPos", "fromPos", "originPos", "OPos", "opos", "startPos", "start_pos"),
                 DPos=_pop_pos("arrivalPos", "toPos", "destPos", "DPos", "dpos", "endPos", "end_pos"),
             )
@@ -82,7 +84,7 @@ def LoadVehicles(file_path: str, node_mode:bool = True):
         attr = veh.attrib
         args = {
             "name": veh.attrib["id"],
-            "vtype": VehType(int(attr.get("type", DEFAULT_VEH_TYPE))),
+            "vtype": VehType(int(attr.get("vtype", attr.get("type", DEFAULT_VEH_TYPE)))),
             "cap": _dget(attr, ("cap", "bcap", "emax"), DEFAULT_FULL_BATTERY),
             "pct": _dget(attr, ("soc", "pct"), DEFAULT_INIT_SOC),
             "epm": _dget(attr, ("e", "c", "consumption", "epm"), DEFAULT_CONSUMPTION),

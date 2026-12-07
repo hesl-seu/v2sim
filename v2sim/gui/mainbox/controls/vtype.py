@@ -58,7 +58,7 @@ class VehicleTypeEditor(LabelFrame):
             name="vtype",
             editor=EditMode.COMBO,
             desc=texts["vtype"],
-            combo_values=["private", "taxi", "bus", "truck", "van", "sanitation", "emergency"],
+            combo_values=["private", "taxi", "logistics", "bus", "truck", "van", "sanitation", "emergency"],
         ))
         for c in ["cap", "range", "pcf", "pcs", "pdv"]:
             self.tree.setColEditMode(c, ConfigItem(
