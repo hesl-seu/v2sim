@@ -1,0 +1,82 @@
+{
+  "taxi": {
+    "start_minutes": [
+      360,
+      480
+    ],
+    "end_minutes": [
+      1200,
+      1440
+    ],
+    "daily_trips": [
+      20,
+      40
+    ],
+    "parking_minutes": [
+      1,
+      10
+    ],
+    "trip_km": [
+      3,
+      15
+    ],
+    "daily_km": [
+      200,
+      350
+    ],
+    "speed_kmh": 30,
+    "weights": [
+      30,
+      30,
+      25,
+      15
+    ],
+    "base_type": "Home",
+    "road_distance_factor": 1.3,
+    "destination_attempts": 6
+  },
+  "logistics": {
+    "start_minutes": [
+      420,
+      540
+    ],
+    "end_minutes": [
+      1020,
+      1200
+    ],
+    "daily_trips": [
+      10,
+      25
+    ],
+    "parking_minutes": [
+      5,
+      20
+    ],
+    "trip_km": [
+      2,
+      10
+    ],
+    "daily_km": [
+      80,
+      180
+    ],
+    "speed_kmh": 25,
+    "weights": [
+      35,
+      35,
+      5,
+      25
+    ],
+    "base_type": "Other",
+    "deliveries_per_round": [
+      5,
+      10
+    ],
+    "loading_minutes": [
+      15,
+      30
+    ],
+    "road_distance_factor": 1.3,
+    "destination_attempts": 6
+  }
+}
