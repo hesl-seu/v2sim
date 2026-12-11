@@ -10,6 +10,8 @@ temp
 saved_state
 *.old.*
 buf.csv
+remove_pycache.py
+v2sim/comb.py
 
 # Sensitive files
 token
@@ -36,3 +38,6 @@ deploy
 build
 dist
 *.egg-info
+packaging/
+pack_portable.py
+pack_installer.py
