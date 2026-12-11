@@ -29,80 +29,15 @@
     ],
     "allow_scs_redirect": false,
     "add_veh_to_scs": false,
-    "charging_mode": "smartcharge",
-    "pdn_interval": 900,
-    "v2g_online": [
-        [
-            28800,
-            36000
-        ],
-        [
-            46800,
-            57600
-        ],
-        [
-            115200,
-            122400
-        ],
-        [
-            133200,
-            144000
-        ],
-        [
-            201600,
-            208800
-        ],
-        [
-            219600,
-            230400
-        ],
-        [
-            288000,
-            295200
-        ],
-        [
-            306000,
-            316800
-        ],
-        [
-            374400,
-            381600
-        ],
-        [
-            392400,
-            403200
-        ],
-        [
-            460800,
-            468000
-        ],
-        [
-            478800,
-            489600
-        ],
-        [
-            547200,
-            554400
-        ],
-        [
-            565200,
-            576000
-        ],
-        [
-            633600,
-            640800
-        ],
-        [
-            651600,
-            662400
-        ]
-    ],
-    "pdn_estimator": "LinDistFlow2",
-    "pdn_calculator": "Newton",
+    "charging_mode": "unordered",
+    "pdn_interval": 300,
+    "v2g_online": [],
+    "pdn_estimator": "DistFlow",
+    "pdn_calculator": "None",
     "pdn_mlrp": 0.5,
     "pdn_source_bus": "",
     "pdn_dec_buses": "%all%",
-    "pdn_solver": "CBC",
+    "pdn_solver": "CLARABEL",
     "pdn_max_workers": 1,
     "v2g_manual_fallback_to_v2g": false
 }

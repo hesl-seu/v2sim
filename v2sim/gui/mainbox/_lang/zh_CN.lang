@@ -10,6 +10,7 @@ MENU_OPEN=打开...
 MENU_SAVEALL=全部保存
 MENU_EXIT=退出
 MB_INFO=提示
+MB_PDN_REQUIRED=集成电网需要cvxpy，但是没有安装。你想现在安装吗？
 MB_ERROR=错误
 BAR_PROJINFO=项目信息
 BAR_NONE=无

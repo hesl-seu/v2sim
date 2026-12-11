@@ -190,9 +190,9 @@ def DetectFiles(dir: PathLike) -> FileDetectResult:
             add("cscsv", filename)
         elif filenamel.endswith("gs.csv"):
             add("gscsv", filename)
-        elif filenamel == "preferences.v2simcfg":
+        elif x.name.lower() == "preferences.v2simcfg":
             add("pref", filename)
-        elif filenamel == "vtypes.xml":
+        elif x.name.lower() == "vtypes.xml":
             add("vtypes", filename)
         elif (filenamel.endswith(".add.xml") or filenamel.endswith(".add.xml.gz") or
             filenamel.endswith(".poly.xml") or filenamel.endswith(".poly.xml.gz") or
@@ -260,13 +260,15 @@ class V2SimConfig:
     pdn_mlrp: float = 0.5
     pdn_source_bus: str = ""
     pdn_dec_buses: str = "%all%"
-    pdn_solver: str = "ECOS"
+    pdn_solver: str = "CLARABEL"
     pdn_max_workers: int = 1
     # If a v2g_manual command is infeasible, optionally fall back to the
     # original market/OPF-driven V2G mechanism for that control interval.
     v2g_manual_fallback_to_v2g: bool = False
 
     def __post_init__(self):
+        if self.pdn_estimator == "LinDistFlow2":
+            self.pdn_solver = "SCIPY"
         self.charging_mode = str(self.charging_mode).lower()
         if self.charging_mode not in CHARGING_MODES:
             raise ValueError(

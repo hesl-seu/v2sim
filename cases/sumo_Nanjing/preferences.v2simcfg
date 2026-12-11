@@ -99,6 +99,6 @@
     "pdn_mlrp": 0.5,
     "pdn_source_bus": "",
     "pdn_dec_buses": "%all%",
-    "pdn_solver": "ECOS",
+    "pdn_solver": "CLARABEL",
     "pdn_max_workers": 1
 }

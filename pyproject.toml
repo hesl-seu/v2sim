@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "v2sim"
-version = "1.6.3"
-dependencies = [ "feasytools>=0.1.4", "fpowerkit>=0.5.2", "networkx>=3.2.1", "numpy", "matplotlib", "pyproj", "requests", "cloudpickle", "sumolib", "dill", "libsumo", "scipy", "mcp<2",]
+version = "1.6.4"
+dependencies = [ "feasytools>=0.1.4", "fpowerkit>=0.5.2", "networkx>=3.2.1", "numpy", "matplotlib", "pyproj", "requests", "cloudpickle", "sumolib", "dill", "libsumo", "scipy", "mcp<2", "cvxpy"]
 requires-python = ">= 3.9"
 license = "BSD-3-Clause"
 description = "V2Sim: An Open-Source V2G Simulation Platform in Urban Power and Transportation Network"
@@ -38,7 +38,7 @@ Repository = "https://github.com/hesl-seu/v2sim"
 Issues = "https://github.com/hesl-seu/v2sim/issues"
 
 [project.optional-dependencies]
-pdn = [ "cvxpy", "cbc",]
+solvers = [ "ecos", "cbc",]
 
 [tool.hatch.build]
 include = [ "v2sim/*",]

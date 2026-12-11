@@ -399,7 +399,7 @@ class MainBox(Tk):
             Calculator.NoneSolver.value
         ]
 
-        pdn_solvers = ["CBC", "ECOS", "GUROBI"]
+        pdn_solvers = ["CLARABEL", "OSQP", "CBC", "ECOS", "GUROBI"]
 
         self.entry_pdn_interval = _pdn_entry(0, 2, "SIM_PDN_INTERVAL", "300")
         self.entry_pdn_estimator = _pdn_combo(0, 4, "SIM_PDN_ESTIMATOR", "DistFlow", pdn_estimators)
@@ -407,7 +407,12 @@ class MainBox(Tk):
         self.entry_pdn_mlrp = _pdn_entry(1, 0, "SIM_PDN_MLRP", "0.5")
         self.entry_pdn_source_bus = _pdn_entry(1, 2, "SIM_PDN_SOURCE_BUS", "")
         self.entry_pdn_dec_buses = _pdn_entry(1, 4, "SIM_PDN_DEC_BUSES", "%all%")
-        self.entry_pdn_solver = _pdn_combo(1, 6, "SIM_PDN_SOLVER", "CBC", pdn_solvers)
+        self.entry_pdn_solver = _pdn_combo(1, 6, "SIM_PDN_SOLVER", "CLARABEL", pdn_solvers)
+        self._pdn_previous_solver = self.entry_pdn_solver.get()
+        self._pdn_estimator_var = StringVar(self, self.entry_pdn_estimator.get())
+        self.entry_pdn_estimator.configure(textvariable=self._pdn_estimator_var)
+        self._pdn_estimator_var.trace_add("write", self._sync_pdn_solver)
+        self._sync_pdn_solver()
         self.entry_pdn_max_workers = _pdn_entry(2, 0, "SIM_PDN_MAX_WORKERS", "1")
         self.entry_v2g_online = _pdn_entry(2, 2, "SIM_V2G_ONLINE", "[]", width=28)
         self.sim_v2g_manual_fallback = BooleanVar(self, False)
@@ -934,12 +939,13 @@ class MainBox(Tk):
                 entry.insert(0, str(value))
 
             _set_entry(self.entry_pdn_interval, vcfg.pdn_interval)
-            _set_entry(self.entry_pdn_estimator, vcfg.pdn_estimator)
+            self.entry_pdn_estimator.set(vcfg.pdn_estimator)
             _set_entry(self.entry_pdn_calculator, vcfg.pdn_calculator)
             _set_entry(self.entry_pdn_mlrp, vcfg.pdn_mlrp)
             _set_entry(self.entry_pdn_source_bus, vcfg.pdn_source_bus)
             _set_entry(self.entry_pdn_dec_buses, vcfg.pdn_dec_buses)
-            _set_entry(self.entry_pdn_solver, vcfg.pdn_solver)
+            self.entry_pdn_solver.set(vcfg.pdn_solver)
+            self._sync_pdn_solver()
             _set_entry(self.entry_pdn_max_workers, vcfg.pdn_max_workers)
             _set_entry(self.entry_v2g_online, repr(vcfg.v2g_online))
             self.sim_v2g_manual_fallback.set(vcfg.v2g_manual_fallback_to_v2g)
@@ -968,6 +974,17 @@ class MainBox(Tk):
         
         if len(loads) == 0: self._ldfrm.destroy()
     
+    def _sync_pdn_solver(self, *_):
+        solver = self.entry_pdn_solver
+        if self.entry_pdn_estimator.get().strip() == Estimator.LinDistFlow2.value:
+            if str(solver.cget("state")) != "disabled":
+                self._pdn_previous_solver = solver.get()
+            solver.set("SCIPY")
+            solver.configure(state="disabled")
+        elif str(solver.cget("state")) == "disabled":
+            solver.configure(state="normal")
+            solver.set(self._pdn_previous_solver)
+
     def _set_uxsim_panel_enabled(self, val:bool):
         state = NORMAL if val else DISABLED
         for widget in self.sim_ux_options_panel.children.values():
